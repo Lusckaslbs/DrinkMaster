@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DrinkMaster</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#17191b; --bg-dark:#101213; --surface:#1f2225; --surface-2:#282c30;
+  --line:#34383c; --text:#eae7e1; --muted:#9a9d9f; --gold:#c9a35c; --gold-dim:#8a7444;
+  --bad:#c0604f; --good:#7a9a6e;
+  color-scheme: dark;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);}
+h1,h2,h3{font-family:'Spectral',Georgia,serif; font-weight:600; margin:0;}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg-dark);}
+.app{max-width:720px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg-dark);
+  border-bottom:1px solid var(--line); padding:14px 18px 0 18px;}
+header h1{font-size:22px;letter-spacing:.3px;color:var(--gold);}
+header .sub{color:var(--muted);font-size:12.5px;margin-top:2px;margin-bottom:12px;}
+nav{display:flex;gap:4px;overflow-x:auto;}
+nav button{background:none;border:none;color:var(--muted);font-family:'Inter';font-size:13.5px;
+  padding:9px 12px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;}
+nav button.active{color:var(--gold);border-bottom-color:var(--gold);}
+main{flex:1;padding:16px 18px 40px 18px;}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px;}
+.card h3{font-size:16px;margin-bottom:8px;color:var(--text);}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:3px 0;color:var(--muted);}
+.row b{color:var(--text);font-weight:600;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+label{display:block;font-size:11.5px;color:var(--muted);margin:8px 0 3px;}
+input,select{width:100%;background:var(--surface-2);border:1px solid var(--line);color:var(--text);
+  border-radius:6px;padding:8px 10px;font-size:14px;font-family:'Inter';}
+input:focus,select:focus{outline:1px solid var(--gold);}
+.btn{display:inline-block;background:var(--gold);color:#1a1200;border:none;border-radius:6px;
+  padding:9px 16px;font-size:13.5px;font-weight:600;cursor:pointer;margin-top:10px;}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--muted);}
+.btn.danger{background:none;border:1px solid var(--bad);color:var(--bad);}
+.list-item{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);
+  padding:10px 0;}
+.list-item:last-child{border-bottom:none;}
+.list-item .name{font-size:14.5px;font-weight:500;}
+.list-item .meta{font-size:12px;color:var(--muted);}
+.actions{display:flex;gap:6px;}
+.actions button{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;
+  padding:5px 9px;font-size:12px;cursor:pointer;}
+.ingline{display:flex;gap:6px;align-items:flex-end;margin-bottom:6px;}
+.ingline select{flex:2;} .ingline input{flex:1;} .ingline input.ing-sel{flex:2;}
+.ingline button{background:none;border:none;color:var(--bad);font-size:16px;cursor:pointer;padding:0 6px;}
+.badge{display:inline-block;font-size:11px;background:var(--surface-2);color:var(--gold);
+  border-radius:20px;padding:2px 9px;margin-left:6px;}
+.empty{color:var(--muted);font-size:13.5px;text-align:center;padding:24px 0;}
+.hint{color:var(--muted);font-size:11.5px;margin-top:6px;line-height:1.4;}
+.tabpanel{display:none;} .tabpanel.active{display:block;}
+.calc-result{background:var(--surface-2);border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;}
+.calc-result b{color:var(--gold);}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>DrinkMaster</h1>
+  <div class="sub">Ficha técnica, estoque e custos de receitas</div>
+  <nav id="tabs"></nav>
+</header>
+<main id="main"></main>
+</div>
+
+<script>
+const UNIDADES = ['ml','L','g','kg','un'];
+let state = {
+  insumos: JSON.parse(localStorage.getItem('dm_insumos')||'[]'),
+  receitas: (JSON.parse(localStorage.getItem('dm_receitas')||'[]')).map(r=>({categoria:'',favorita:false,...r})),
+  lotes: JSON.parse(localStorage.getItem('dm_lotes')||'[]'),
+};
+let tab = 'estoque';
+let editing = {insumo:null, receita:null, lote:null};
+
+function save(){
+  localStorage.setItem('dm_insumos', JSON.stringify(state.insumos));
+  localStorage.setItem('dm_receitas', JSON.stringify(state.receitas));
+  localStorage.setItem('dm_lotes', JSON.stringify(state.lotes));
+}
+function uid(){ return Math.random().toString(36).slice(2,9); }
+function fmt(n){ return (isFinite(n)?n:0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+// --- custo por unidade base de um insumo ---
+function custoUnitario(ins){
+  let qtd = ins.embalagemQtd;
+  if(ins.embalagemUnidade==='L') qtd *= 1000;
+  if(ins.embalagemUnidade==='kg') qtd *= 1000;
+  if(qtd<=0) return 0;
+  return ins.preco / qtd;
+}
+function unidadeBase(u){ return u==='L'?'ml':(u==='kg'?'g':u); }
+
+// ---------- TABS ----------
+const TABS = [['estoque','Estoque'],['receitas','Receitas'],['producao','Produção'],['calc','Calculadoras'],['backup','Backup']];
+function renderTabs(){
+  const nav = document.getElementById('tabs');
+  nav.innerHTML = TABS.map(([k,l])=>`<button data-k="${k}" class="${k===tab?'active':''}">${l}</button>`).join('');
+  nav.querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.k; editing={insumo:null,receita:null,lote:null}; window.__showNewRec=false; window.__showNewLote=false; render();});
+}
+
+function render(){
+  renderTabs();
+  const m = document.getElementById('main');
+  if(tab==='estoque') m.innerHTML = viewEstoque();
+  if(tab==='receitas') m.innerHTML = viewReceitas();
+  if(tab==='producao') m.innerHTML = viewProducao();
+  if(tab==='calc') m.innerHTML = viewCalc();
+  if(tab==='backup') m.innerHTML = viewBackup();
+  bindEvents();
+}
+
+// ---------- ESTOQUE ----------
+function viewEstoque(){
+  const list = state.insumos.map(ins=>{
+    const cu = custoUnitario(ins);
+    const ub = unidadeBase(ins.embalagemUnidade);
+    return `<div class="list-item">
+      <div>
+        <div class="name">${ins.nome}${ins.abv?`<span class="badge">${ins.abv}% ABV</span>`:''}</div>
+        <div class="meta">${ins.embalagemQtd} ${ins.embalagemUnidade} · R$ ${fmt(ins.preco)} · R$ ${fmt(cu)}/${ub}</div>
+      </div>
+      <div class="actions">
+        <button data-edit-ins="${ins.id}">editar</button>
+        <button data-del-ins="${ins.id}">excluir</button>
+      </div>
+    </div>`;
+  }).join('') || '<div class="empty">Nenhum insumo cadastrado ainda. Adicione o primeiro abaixo.</div>';
+
+  const ed = editing.insumo;
+  const f = ed ? state.insumos.find(i=>i.id===ed) : {nome:'',embalagemQtd:'',embalagemUnidade:'ml',preco:'',abv:''};
+
+  return `
+  <div class="card"><h3>Seus insumos</h3>${list}</div>
+  <div class="card">
+    <h3>${ed?'Editar insumo':'Novo insumo'}</h3>
+    <label>Nome do produto</label>
+    <input id="f-nome" value="${f.nome||''}" placeholder="Vodka nacional">
+    <div class="grid2">
+      <div><label>Conteúdo da embalagem</label><input id="f-qtd" type="number" step="any" value="${f.embalagemQtd||''}" placeholder="1000"></div>
+      <div><label>Unidade</label><select id="f-un">${UNIDADES.map(u=>`<option ${u===f.embalagemUnidade?'selected':''}>${u}</option>`).join('')}</select></div>
+    </div>
+    <div class="grid2">
+      <div><label>Preço da embalagem (R$)</label><input id="f-preco" type="number" step="any" value="${f.preco||''}" placeholder="18.00"></div>
+      <div><label>ABV % (se for líquido alcoólico)</label><input id="f-abv" type="number" step="any" value="${f.abv||''}" placeholder="40"></div>
+    </div>
+    <button class="btn" id="btn-save-ins">${ed?'Salvar alterações':'Adicionar insumo'}</button>
+    ${ed?'<button class="btn ghost" id="btn-cancel-ins">cancelar</button>':''}
+  </div>`;
+}
+
+function bindEvents(){
+  document.querySelectorAll('[data-edit-ins]').forEach(b=>b.onclick=()=>{editing.insumo=b.dataset.editIns; render();});
+  document.querySelectorAll('[data-del-ins]').forEach(b=>b.onclick=()=>{
+    if(confirm('Excluir este insumo?')){ state.insumos=state.insumos.filter(i=>i.id!==b.dataset.delIns); save(); render(); }
+  });
+  const saveIns = document.getElementById('btn-save-ins');
+  if(saveIns) saveIns.onclick=()=>{
+    const nome=document.getElementById('f-nome').value.trim();
+    const qtd=parseFloat(document.getElementById('f-qtd').value);
+    const un=document.getElementById('f-un').value;
+    const preco=parseFloat(document.getElementById('f-preco').value);
+    const abv=parseFloat(document.getElementById('f-abv').value)||0;
+    if(!nome||!qtd||!preco){ alert('Preencha nome, quantidade e preço.'); return; }
+    if(editing.insumo){
+      const i = state.insumos.find(x=>x.id===editing.insumo);
+      Object.assign(i,{nome,embalagemQtd:qtd,embalagemUnidade:un,preco,abv});
+    } else {
+      state.insumos.push({id:uid(),nome,embalagemQtd:qtd,embalagemUnidade:un,preco,abv});
+    }
+    editing.insumo=null; save(); render();
+  };
+  const cancelIns = document.getElementById('btn-cancel-ins');
+  if(cancelIns) cancelIns.onclick=()=>{editing.insumo=null; render();};
+
+  // receitas
+  document.querySelectorAll('[data-edit-rec]').forEach(b=>b.onclick=()=>{editing.receita=b.dataset.editRec; render();});
+  document.querySelectorAll('[data-del-rec]').forEach(b=>b.onclick=()=>{
+    if(confirm('Excluir esta receita?')){ state.receitas=state.receitas.filter(r=>r.id!==b.dataset.delRec); save(); render(); }
+  });
+  const addIng = document.getElementById('btn-add-ing');
+  if(addIng) addIng.onclick=()=>{ draftIngredientes.push({insumoId:'',qtd:''}); renderIngredientLines(); };
+  const saveRec = document.getElementById('btn-save-rec');
+  if(saveRec) saveRec.onclick=()=>{
+    const nome=document.getElementById('r-nome').value.trim();
+    if(!nome){alert('Dê um nome à receita.');return;}
+    const precoVenda=parseFloat(document.getElementById('r-preco').value)||0;
+    const categoria=document.getElementById('r-cat').value.trim();
+    const favorita=document.getElementById('r-fav').checked;
+    const ingredientes = draftIngredientes.filter(d=>d.insumoId && parseFloat(d.qtd)>0)
+      .map(d=>({insumoId:d.insumoId, qtd:parseFloat(d.qtd)}));
+    if(editing.receita){
+      const r = state.receitas.find(x=>x.id===editing.receita);
+      Object.assign(r,{nome,precoVenda,categoria,favorita,ingredientes});
+    } else {
+      state.receitas.push({id:uid(),nome,precoVenda,categoria,favorita,ingredientes});
+    }
+    editing.receita=null; save(); render();
+  };
+  const cancelRec = document.getElementById('btn-cancel-rec');
+  if(cancelRec) cancelRec.onclick=()=>{editing.receita=null; render();};
+  const recFiltro = document.getElementById('r-filtro');
+  if(recFiltro) recFiltro.onchange=()=>{window.__recFiltro=recFiltro.value; render();};
+
+  bindIngredientLineEvents();
+  bindCalcEvents();
+  bindProducaoEvents();
+  bindBackupEvents();
+}
+
+// ---------- RECEITAS ----------
+let draftIngredientes = [];
+function startDraftFromReceita(r){
+  draftIngredientes = r ? r.ingredientes.map(i=>({...i})) : [];
+}
+function renderIngredientLines(){
+  const wrap = document.getElementById('ing-lines');
+  if(!wrap) return;
+  const datalist = `<datalist id="insumo-options">${state.insumos.map(i=>`<option value="${i.nome}">`).join('')}</datalist>`;
+  wrap.innerHTML = datalist + draftIngredientes.map((d,idx)=>{
+    const cur = state.insumos.find(i=>i.id===d.insumoId);
+    return `
+    <div class="ingline">
+      <input data-idx="${idx}" class="ing-sel" list="insumo-options" placeholder="buscar insumo..." value="${cur?cur.nome:''}">
+      <input data-idx="${idx}" class="ing-qtd" type="number" step="any" placeholder="qtd" value="${d.qtd}">
+      <span class="meta" style="align-self:center;color:var(--muted);font-size:12px;">${cur?unidadeBase(cur.embalagemUnidade):''}</span>
+      <button data-idx="${idx}" class="ing-rm">&times;</button>
+    </div>`;
+  }).join('') || '<div class="hint">Nenhum ingrediente ainda. Clique em "+ ingrediente".</div>';
+  bindIngredientLineEvents();
+  updateFichaPreview();
+}
+function bindIngredientLineEvents(){
+  document.querySelectorAll('.ing-sel').forEach(s=>s.oninput=()=>{
+    const found = state.insumos.find(i=>i.nome.trim().toLowerCase()===s.value.trim().toLowerCase());
+    draftIngredientes[s.dataset.idx].insumoId = found ? found.id : '';
+    updateFichaPreview();
+  });
+  document.querySelectorAll('.ing-sel').forEach(s=>s.onblur=()=>renderIngredientLines());
+  document.querySelectorAll('.ing-qtd').forEach(s=>s.oninput=()=>{draftIngredientes[s.dataset.idx].qtd=s.value; updateFichaPreview();});
+  document.querySelectorAll('.ing-rm').forEach(s=>s.onclick=()=>{draftIngredientes.splice(s.dataset.idx,1); renderIngredientLines();});
+}
+
+function calcularFicha(ingredientes, precoVenda){
+  let custo=0, volumeMl=0, alcoolPuroMl=0;
+  ingredientes.forEach(d=>{
+    const ins = state.insumos.find(i=>i.id===d.insumoId);
+    if(!ins) return;
+    const cu = custoUnitario(ins);
+    custo += cu * d.qtd;
+    const ub = unidadeBase(ins.embalagemUnidade);
+    if(ub==='ml'){
+      let ml = d.qtd * (ins.embalagemUnidade==='L'?1:1); // qtd já está na unidade base informada na receita
+      volumeMl += d.qtd;
+      if(ins.abv) alcoolPuroMl += d.qtd * (ins.abv/100);
+    }
+  });
+  const abv = volumeMl>0 ? (alcoolPuroMl/volumeMl*100) : 0;
+  const margem = precoVenda>0 ? ((precoVenda-custo)/precoVenda*100) : 0;
+  const markup = custo>0 ? ((precoVenda-custo)/custo*100) : 0;
+  return {custo,volumeMl,abv,margem,markup};
+}
+
+function updateFichaPreview(){
+  const box = document.getElementById('ficha-preview');
+  if(!box) return;
+  const precoVenda = parseFloat(document.getElementById('r-preco')?.value)||0;
+  const ing = draftIngredientes.filter(d=>d.insumoId && parseFloat(d.qtd)>0).map(d=>({insumoId:d.insumoId,qtd:parseFloat(d.qtd)}));
+  const f = calcularFicha(ing, precoVenda);
+  box.innerHTML = `
+    <div class="row"><span>Volume final</span><b>${fmt(f.volumeMl)} ml</b></div>
+    <div class="row"><span>ABV estimado</span><b>${fmt(f.abv)}%</b></div>
+    <div class="row"><span>Custo da receita</span><b>R$ ${fmt(f.custo)}</b></div>
+    <div class="row"><span>Margem bruta</span><b>${fmt(f.margem)}%</b></div>
+    <div class="row"><span>Markup</span><b>${fmt(f.markup)}%</b></div>
+    <div class="hint">ABV é uma estimativa por balanço de álcool puro ÷ volume final — não substitui medição laboratorial. Ingredientes em g/kg/un entram só no custo.</div>`;
+}
+
+function viewReceitas(){
+  const filtro = window.__recFiltro || '';
+  const categorias = [...new Set(state.receitas.map(r=>r.categoria).filter(Boolean))];
+  const receitasOrdenadas = [...state.receitas]
+    .filter(r=>!filtro || r.categoria===filtro)
+    .sort((a,b)=>(b.favorita?1:0)-(a.favorita?1:0));
+  const list = receitasOrdenadas.map(r=>{
+    const f = calcularFicha(r.ingredientes, r.precoVenda);
+    return `<div class="list-item">
+      <div>
+        <div class="name">${r.favorita?'★ ':''}${r.nome}${r.categoria?`<span class="badge">${r.categoria}</span>`:''}</div>
+        <div class="meta">custo R$ ${fmt(f.custo)} · ABV ~${fmt(f.abv)}% · margem ${fmt(f.margem)}%</div>
+      </div>
+      <div class="actions">
+        <button data-edit-rec="${r.id}">editar</button>
+        <button data-del-rec="${r.id}">excluir</button>
+      </div>
+    </div>`;
+  }).join('') || '<div class="empty">Nenhuma receita cadastrada ainda.</div>';
+  const filtroHtml = categorias.length ? `
+    <select id="r-filtro" style="margin-bottom:10px;">
+      <option value="">Todas as categorias</option>
+      ${categorias.map(c=>`<option value="${c}" ${c===filtro?'selected':''}>${c}</option>`).join('')}
+    </select>` : '';
+
+  const ed = editing.receita ? state.receitas.find(r=>r.id===editing.receita) : null;
+  if(editing.receita!==window.__lastRecId){ startDraftFromReceita(ed); window.__lastRecId=editing.receita; }
+  if(editing.receita===null) window.__lastRecId=null;
+
+  const formVisible = (editing.receita!==null) || window.__showNewRec;
+
+  return `
+  <div class="card"><h3>Suas receitas</h3>${filtroHtml}${list}
+    ${!formVisible?'<button class="btn" id="btn-new-rec">+ nova receita</button>':''}
+  </div>
+  ${formVisible?`
+  <div class="card">
+    <h3>${ed?'Editar receita':'Nova receita'}</h3>
+    <label>Nome da receita</label>
+    <input id="r-nome" value="${ed?ed.nome:''}" placeholder="Caipirinha de limão">
+    <div class="grid2">
+      <div><label>Categoria</label><input id="r-cat" value="${ed?ed.categoria||'':''}" placeholder="Clássicos, Autorais..."></div>
+      <div><label>Preço de venda (R$)</label><input id="r-preco" type="number" step="any" value="${ed?ed.precoVenda:''}" placeholder="18.00" oninput="window.updateFichaPreview()"></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:6px;margin-top:10px;">
+      <input type="checkbox" id="r-fav" style="width:auto;" ${ed&&ed.favorita?'checked':''}> Marcar como favorita
+    </label>
+    <label>Ingredientes</label>
+    <div id="ing-lines"></div>
+    <button class="btn ghost" id="btn-add-ing" type="button">+ ingrediente</button>
+    <h3 style="margin-top:16px;">Ficha técnica ao vivo</h3>
+    <div class="calc-result" id="ficha-preview"></div>
+    <button class="btn" id="btn-save-rec">${ed?'Salvar alterações':'Salvar receita'}</button>
+    <button class="btn ghost" id="btn-cancel-rec">cancelar</button>
+  </div>`:''}
+  `;
+}
+window.updateFichaPreview = updateFichaPreview;
+
+// patch: new-recipe button + ensure lines render after DOM insert
+const _origRender = render;
+render = function(){
+  _origRender();
+  const btnNew = document.getElementById('btn-new-rec');
+  if(btnNew) btnNew.onclick=()=>{window.__showNewRec=true; editing.receita=null; window.__lastRecId=undefined; draftIngredientes=[]; render();};
+  if(document.getElementById('ing-lines')) renderIngredientLines();
+};
+
+// ---------- CALCULADORAS ----------
+function viewCalc(){
+  return `
+  <div class="card">
+    <h3>Diluição por ABV alvo</h3>
+    <div class="grid2">
+      <div><label>Volume (ml)</label><input id="c1-vol" type="number" value="750"></div>
+      <div><label>ABV atual (%)</label><input id="c1-abv0" type="number" value="40"></div>
+    </div>
+    <label>ABV alvo (%)</label><input id="c1-abv1" type="number" value="20">
+    <button class="btn" id="c1-run">calcular</button>
+    <div class="calc-result" id="c1-out"></div>
+  </div>
+  <div class="card">
+    <h3>Escalonamento de receita</h3>
+    <div class="grid2">
+      <div><label>Doses originais</label><input id="c2-orig" type="number" value="1"></div>
+      <div><label>Doses desejadas</label><input id="c2-dest" type="number" value="20"></div>
+    </div>
+    <button class="btn" id="c2-run">calcular fator</button>
+    <div class="calc-result" id="c2-out"></div>
+  </div>
+  <div class="card">
+    <h3>Preço pela margem alvo</h3>
+    <div class="grid2">
+      <div><label>Custo (R$)</label><input id="c3-custo" type="number" value="5"></div>
+      <div><label>Margem alvo (%)</label><input id="c3-margem" type="number" value="70"></div>
+    </div>
+    <button class="btn" id="c3-run">calcular preço</button>
+    <div class="calc-result" id="c3-out"></div>
+  </div>
+  <div class="card">
+    <h3>Conversor de unidades</h3>
+    <div class="grid2">
+      <div><label>Valor</label><input id="c4-val" type="number" value="1"></div>
+      <div><label>De → Para</label>
+        <select id="c4-un"><option value="L-ml">L → ml</option><option value="ml-L">ml → L</option><option value="kg-g">kg → g</option><option value="g-kg">g → kg</option></select>
+      </div>
+    </div>
+    <button class="btn" id="c4-run">converter</button>
+    <div class="calc-result" id="c4-out"></div>
+  </div>`;
+}
+function bindCalcEvents(){
+  const c1=document.getElementById('c1-run');
+  if(c1) c1.onclick=()=>{
+    const vol=parseFloat(document.getElementById('c1-vol').value);
+    const abv0=parseFloat(document.getElementById('c1-abv0').value);
+    const abv1=parseFloat(document.getElementById('c1-abv1').value);
+    const aguaMl = (vol*abv0/abv1) - vol;
+    document.getElementById('c1-out').innerHTML = `Adicione <b>${fmt(aguaMl)} ml</b> de água para levar ${vol} ml a ${abv0}% até ${abv1}%.`;
+  };
+  const c2=document.getElementById('c2-run');
+  if(c2) c2.onclick=()=>{
+    const o=parseFloat(document.getElementById('c2-orig').value), d=parseFloat(document.getElementById('c2-dest').value);
+    document.getElementById('c2-out').innerHTML = `Fator de multiplicação: <b>${fmt(d/o)}x</b> — multiplique cada ingrediente da receita original por esse valor.`;
+  };
+  const c3=document.getElementById('c3-run');
+  if(c3) c3.onclick=()=>{
+    const custo=parseFloat(document.getElementById('c3-custo').value), m=parseFloat(document.getElementById('c3-margem').value);
+    const preco = custo/(1-m/100);
+    document.getElementById('c3-out').innerHTML = `Preço de venda sugerido: <b>R$ ${fmt(preco)}</b> (markup de ${fmt((preco-custo)/custo*100)}%).`;
+  };
+  const c4=document.getElementById('c4-run');
+  if(c4) c4.onclick=()=>{
+    const v=parseFloat(document.getElementById('c4-val').value), k=document.getElementById('c4-un').value;
+    const map={'L-ml':1000,'ml-L':0.001,'kg-g':1000,'g-kg':0.001};
+    document.getElementById('c4-out').innerHTML = `Resultado: <b>${fmt(v*map[k])}</b>`;
+  };
+}
+
+// ---------- PRODUÇÃO EM LOTE ----------
+function calcularLote(lote){
+  const r = state.receitas.find(x=>x.id===lote.receitaId);
+  if(!r) return {volumeNecessario:0,custoTotal:0,custoGarrafa:0,abv:0};
+  const f = calcularFicha(r.ingredientes, r.precoVenda);
+  const volumeAlvo = lote.numGarrafas * lote.volumeGarrafaMl;
+  const perda = lote.perdaPct||0;
+  const volumeNecessario = volumeAlvo / (1-perda/100);
+  const custoPorMl = f.volumeMl>0 ? f.custo/f.volumeMl : 0;
+  const custoTotal = custoPorMl * volumeNecessario;
+  const custoGarrafa = lote.numGarrafas>0 ? custoTotal/lote.numGarrafas : 0;
+  return {volumeNecessario,custoTotal,custoGarrafa,abv:f.abv};
+}
+function viewProducao(){
+  if(!state.receitas.length) return '<div class="card"><div class="empty">Cadastre ao menos uma receita antes de planejar um lote.</div></div>';
+  const list = state.lotes.map(l=>{
+    const c = calcularLote(l);
+    const r = state.receitas.find(x=>x.id===l.receitaId);
+    return `<div class="list-item">
+      <div>
+        <div class="name">${r?r.nome:'(receita removida)'} <span class="badge">${l.status}</span></div>
+        <div class="meta">${l.numGarrafas}× ${l.volumeGarrafaMl} ml · precisa ${fmt(c.volumeNecessario)} ml · R$ ${fmt(c.custoGarrafa)}/garrafa</div>
+      </div>
+      <div class="actions">
+        <button data-edit-lote="${l.id}">editar</button>
+        <button data-del-lote="${l.id}">excluir</button>
+      </div>
+    </div>`;
+  }).join('') || '<div class="empty">Nenhum lote planejado ainda.</div>';
+
+  const ed = editing.lote ? state.lotes.find(l=>l.id===editing.lote) : null;
+  const formVisible = (editing.lote!==null) || window.__showNewLote;
+  const l = ed || {receitaId:state.receitas[0].id,numGarrafas:20,volumeGarrafaMl:300,perdaPct:5,dataProducao:'',dataValidade:'',status:'planejado'};
+
+  let preview = '';
+  if(formVisible){
+    const c = calcularLote(l);
+    preview = `<div class="row"><span>Volume necessário</span><b>${fmt(c.volumeNecessario)} ml</b></div>
+      <div class="row"><span>ABV estimado do lote</span><b>${fmt(c.abv)}%</b></div>
+      <div class="row"><span>Custo total do lote</span><b>R$ ${fmt(c.custoTotal)}</b></div>
+      <div class="row"><span>Custo por garrafa</span><b>R$ ${fmt(c.custoGarrafa)}</b></div>`;
+  }
+
+  return `
+  <div class="card"><h3>Lotes de produção</h3>${list}
+    ${!formVisible?'<button class="btn" id="btn-new-lote">+ novo lote</button>':''}
+  </div>
+  ${formVisible?`
+  <div class="card">
+    <h3>${ed?'Editar lote':'Novo lote'}</h3>
+    <label>Receita</label>
+    <select id="l-receita">${state.receitas.map(r=>`<option value="${r.id}" ${r.id===l.receitaId?'selected':''}>${r.nome}</option>`).join('')}</select>
+    <div class="grid2">
+      <div><label>Nº de garrafas</label><input id="l-num" type="number" value="${l.numGarrafas}"></div>
+      <div><label>Volume por garrafa (ml)</label><input id="l-vol" type="number" value="${l.volumeGarrafaMl}"></div>
+    </div>
+    <div class="grid2">
+      <div><label>Perda estimada (%)</label><input id="l-perda" type="number" value="${l.perdaPct}"></div>
+      <div><label>Status</label><select id="l-status">${['planejado','em produção','concluído'].map(s=>`<option ${s===l.status?'selected':''}>${s}</option>`).join('')}</select></div>
+    </div>
+    <div class="grid2">
+      <div><label>Data de produção</label><input id="l-dprod" type="date" value="${l.dataProducao||''}"></div>
+      <div><label>Validade</label><input id="l-dval" type="date" value="${l.dataValidade||''}"></div>
+    </div>
+    <h3 style="margin-top:16px;">Prévia do lote</h3>
+    <div class="calc-result" id="lote-preview">${preview}</div>
+    <button class="btn" id="btn-save-lote">${ed?'Salvar alterações':'Salvar lote'}</button>
+    <button class="btn ghost" id="btn-cancel-lote">cancelar</button>
+  </div>`:''}
+  `;
+}
+function updateLotePreview(){
+  const box = document.getElementById('lote-preview');
+  if(!box) return;
+  const l = {
+    receitaId: document.getElementById('l-receita').value,
+    numGarrafas: parseFloat(document.getElementById('l-num').value)||0,
+    volumeGarrafaMl: parseFloat(document.getElementById('l-vol').value)||0,
+    perdaPct: parseFloat(document.getElementById('l-perda').value)||0,
+  };
+  const c = calcularLote(l);
+  box.innerHTML = `<div class="row"><span>Volume necessário</span><b>${fmt(c.volumeNecessario)} ml</b></div>
+    <div class="row"><span>ABV estimado do lote</span><b>${fmt(c.abv)}%</b></div>
+    <div class="row"><span>Custo total do lote</span><b>R$ ${fmt(c.custoTotal)}</b></div>
+    <div class="row"><span>Custo por garrafa</span><b>R$ ${fmt(c.custoGarrafa)}</b></div>`;
+}
+function bindProducaoEvents(){
+  document.querySelectorAll('[data-edit-lote]').forEach(b=>b.onclick=()=>{editing.lote=b.dataset.editLote; render();});
+  document.querySelectorAll('[data-del-lote]').forEach(b=>b.onclick=()=>{
+    if(confirm('Excluir este lote?')){ state.lotes=state.lotes.filter(x=>x.id!==b.dataset.delLote); save(); render(); }
+  });
+  const btnNew = document.getElementById('btn-new-lote');
+  if(btnNew) btnNew.onclick=()=>{window.__showNewLote=true; editing.lote=null; render();};
+  const btnCancel = document.getElementById('btn-cancel-lote');
+  if(btnCancel) btnCancel.onclick=()=>{window.__showNewLote=false; editing.lote=null; render();};
+  ['l-receita','l-num','l-vol','l-perda'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.oninput=el.onchange=updateLotePreview;
+  });
+  const btnSave = document.getElementById('btn-save-lote');
+  if(btnSave) btnSave.onclick=()=>{
+    const data = {
+      receitaId: document.getElementById('l-receita').value,
+      numGarrafas: parseFloat(document.getElementById('l-num').value)||0,
+      volumeGarrafaMl: parseFloat(document.getElementById('l-vol').value)||0,
+      perdaPct: parseFloat(document.getElementById('l-perda').value)||0,
+      status: document.getElementById('l-status').value,
+      dataProducao: document.getElementById('l-dprod').value,
+      dataValidade: document.getElementById('l-dval').value,
+    };
+    if(editing.lote){
+      Object.assign(state.lotes.find(x=>x.id===editing.lote), data);
+    } else {
+      state.lotes.push({id:uid(), ...data});
+    }
+    window.__showNewLote=false; editing.lote=null; save(); render();
+  };
+}
+
+// ---------- BACKUP ----------
+function viewBackup(){
+  return `
+  <div class="card">
+    <h3>Exportar backup</h3>
+    <div class="hint">Gera um arquivo .json com todos os seus insumos, receitas e lotes. Guarde-o em local seguro.</div>
+    <button class="btn" id="btn-export">baixar backup (.json)</button>
+  </div>
+  <div class="card">
+    <h3>Restaurar backup</h3>
+    <div class="hint">Aceita backups antigos, mesmo sem os campos novos — eles entram com valores padrão.</div>
+    <input type="file" id="f-import" accept="application/json">
+    <button class="btn" id="btn-import">restaurar backup</button>
+  </div>`;
+}
+function bindBackupEvents(){
+  const exp = document.getElementById('btn-export');
+  if(exp) exp.onclick=()=>{
+    const data = JSON.stringify({insumos:state.insumos, receitas:state.receitas, lotes:state.lotes}, null, 2);
+    const fname = 'drinkmaster-backup-'+new Date().toISOString().slice(0,10)+'.json';
+    const P = window.Capacitor && window.Capacitor.Plugins;
+    if(P && P.Filesystem && P.Share){
+      // App Android: grava o arquivo e abre o menu de compartilhar/salvar
+      P.Filesystem.writeFile({path:fname, data:data, directory:'CACHE', encoding:'utf8'})
+        .then(r=>P.Share.share({title:'Backup DrinkMaster', url:r.uri, dialogTitle:'Salvar backup'}))
+        .catch(e=>{ if(!/cancel/i.test(String(e&&e.message||e))) alert('Não foi possível exportar: '+e); });
+      return;
+    }
+    const blob = new Blob([data], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fname;
+    a.click();
+  };
+  const imp = document.getElementById('btn-import');
+  if(imp) imp.onclick=()=>{
+    const file = document.getElementById('f-import').files[0];
+    if(!file){ alert('Escolha um arquivo .json primeiro.'); return; }
+    if(!confirm('Isso substitui os dados atuais pelos do backup. Continuar?')) return;
+    const reader = new FileReader();
+    reader.onload = e=>{
+      try{
+        const data = JSON.parse(e.target.result);
+        state.insumos = (data.insumos||[]).map(i=>({abv:0,...i}));
+        state.receitas = (data.receitas||[]).map(r=>({categoria:'',favorita:false,precoVenda:0,...r}));
+        state.lotes = (data.lotes||[]).map(l=>({perdaPct:0,status:'planejado',...l}));
+        save(); render();
+        alert('Backup restaurado com sucesso.');
+      }catch(err){ alert('Arquivo inválido.'); }
+    };
+    reader.readAsText(file);
+  };
+}
+
+render();
+</script>
+</body>
+</html>

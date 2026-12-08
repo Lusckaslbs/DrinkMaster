@@ -1,0 +1,14 @@
+DrinkMaster -> APK
+
+OPÇÃO A (sem instalar nada): GitHub Actions
+1. Crie um repositório no GitHub e envie TODO o conteúdo desta pasta (inclusive .github).
+2. Aba Actions > "Build APK" > Run workflow (ou ele roda sozinho no push).
+3. Ao terminar (~5 min), baixe o artefato "DrinkMaster-apk" > app-debug.apk.
+4. No celular, permita "instalar apps de fontes desconhecidas" e instale.
+
+OPÇÃO B (local, com Node 18+, JDK 17 e Android Studio/SDK):
+  npm install
+  npx cap add android
+  npx cap sync android
+  cd android && ./gradlew assembleDebug
+  APK em: android/app/build/outputs/apk/debug/app-debug.apk

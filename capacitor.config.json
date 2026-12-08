@@ -1,0 +1,7 @@
+{
+  "appId": "com.drinkmaster.app",
+  "appName": "DrinkMaster",
+  "webDir": "www",
+  "backgroundColor": "#17191b",
+  "android": { "allowMixedContent": false }
+}
